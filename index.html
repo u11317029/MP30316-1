@@ -1,0 +1,268 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <title>極致反轉播放器 | 完整操作指南</title>
+    <style>
+        :root {
+            --accent: #ff3b30;
+            --text-main: #ffffff;
+            --glass: rgba(255, 255, 255, 0.1);
+        }
+
+        body {
+            background-color: #000;
+            color: var(--text-main);
+            font-family: "PingFang TC", "Microsoft JhengHei", sans-serif;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            height: 100vh;
+            margin: 0;
+            letter-spacing: 1px;
+            overflow: hidden;
+        }
+
+        /* 檔案載入區 */
+        #upload-overlay {
+            position: fixed; inset: 0; background: #000; z-index: 1000;
+            display: flex; flex-direction: column; justify-content: center; align-items: center;
+            transition: 1s ease-out;
+        }
+
+        .upload-zone {
+            padding: 60px 100px;
+            border: 2px solid #333;
+            text-align: center;
+            cursor: pointer;
+            transition: 0.3s;
+        }
+        .upload-zone:hover { border-color: var(--accent); }
+        .upload-zone h1 { font-size: 32px; letter-spacing: 10px; margin: 0; }
+        .upload-zone p { font-size: 14px; margin-top: 20px; color: #fff; opacity: 0.8; }
+
+        /* 主播放器容器 */
+        .player-card {
+            width: 500px;
+            height: 850px;
+            background: #000;
+            border-radius: 60px;
+            position: relative;
+            padding: 40px 20px;
+            display: grid;
+            grid-template-columns: 80px 1fr 80px;
+            gap: 10px;
+            border: 1px solid #222;
+        }
+
+        /* 側邊連續控制區 */
+        .side-ctrl { display: flex; flex-direction: column; align-items: center; justify-content: center; }
+        .side-guide { font-size: 11px; color: #fff; font-weight: bold; margin: 10px 0; writing-mode: vertical-rl; letter-spacing: 3px; }
+        
+        .v-slider {
+            appearance: none; width: 2px; height: 400px; background: #333; outline: none;
+        }
+        .v-slider::-webkit-slider-thumb {
+            appearance: none; width: 12px; height: 40px; background: var(--accent); cursor: ns-resize;
+        }
+
+        /* 中間主要內容 */
+        .main-content { display: flex; flex-direction: column; align-items: center; }
+        #visualizer { width: 300px; height: 350px; background: #050505; border-radius: 30px; margin-bottom: 20px; }
+        
+        .song-info { text-align: center; margin-bottom: 30px; width: 280px; }
+        .song-name { font-size: 16px; font-weight: bold; color: #fff; margin-bottom: 5px; }
+
+        /* 離散控制按鈕區 */
+        .discrete-section { width: 100%; margin-bottom: 25px; padding: 0 10px; }
+        .label-white { display: block; text-align: center; font-size: 12px; color: #fff; margin-bottom: 12px; font-weight: bold; }
+        
+        .btn-grid { display: grid; grid-template-columns: repeat(5, 1fr); gap: 2px; }
+        .step-btn {
+            background: #111; border: 1px solid #222; color: #888;
+            padding: 12px 0; cursor: pointer; font-size: 11px; transition: 0.2s;
+        }
+        .step-btn.active { background: var(--accent); color: white; border-color: var(--accent); box-shadow: 0 0 10px rgba(255,59,48,0.4); }
+
+        /* 底部操作指南看板 */
+        .manual-board {
+            grid-column: 1 / 4;
+            background: rgba(255,255,255,0.05);
+            border-top: 1px solid #222;
+            padding: 20px;
+            margin-top: 10px;
+            border-radius: 0 0 60px 60px;
+        }
+        .manual-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 15px; font-size: 11px; color: #fff; }
+        .manual-item { display: flex; align-items: center; gap: 10px; }
+        kbd {
+            background: #fff; color: #000; padding: 2px 6px; border-radius: 4px; 
+            font-weight: bold; font-family: monospace; min-width: 20px; text-align: center;
+        }
+    </style>
+</head>
+<body>
+
+    <div id="upload-overlay">
+        <div class="upload-zone" onclick="document.getElementById('file-input').click()">
+            <h1>音訊來源</h1>
+            <p>請點擊此處選取本機音樂檔案</p>
+        </div>
+        <input type="file" id="file-input" accept="audio/*" style="display: none;">
+    </div>
+
+    <div class="player-card">
+        <div class="side-ctrl">
+            <span class="side-guide">推至頂部：開始播放</span>
+            <input type="range" id="playToggle" min="0" max="1" step="1" value="0" class="v-slider">
+            <span class="side-guide">拉到底部：停止播放</span>
+        </div>
+
+        <div class="main-content">
+            <canvas id="visualizer"></canvas>
+            
+            <div class="song-info">
+                <div id="song-name" class="song-name">等待系統啟動...</div>
+                <div style="font-size: 10px; color: var(--accent);">ANTI-UX 反轉控制介面</div>
+            </div>
+
+            <div class="discrete-section">
+                <span class="label-white">離散音量選擇 (點擊切換)</span>
+                <div class="btn-grid" id="vol-btns"></div>
+            </div>
+
+            <div class="discrete-section">
+                <span class="label-white">離散速度選擇 (點擊切換)</span>
+                <div class="btn-grid" id="speed-btns"></div>
+            </div>
+        </div>
+
+        <div class="side-ctrl">
+            <span class="side-guide">向上拉：快轉 15 秒</span>
+            <input type="range" id="seekSlider" min="-15" max="15" step="1" value="0" class="v-slider">
+            <span class="side-guide">向下拉：倒轉 15 秒</span>
+        </div>
+
+        <div class="manual-board">
+            <div class="manual-grid">
+                <div class="manual-item"><kbd>↑</kbd><kbd>↓</kbd> <span>切換 播放/停止</span></div>
+                <div class="manual-item"><kbd>←</kbd><kbd>→</kbd> <span>切換 播放速度</span></div>
+                <div class="manual-item"><kbd>Space</kbd> <span>輪替 音量大小</span></div>
+                <div class="manual-item" style="opacity: 0.6;"><span>※ 右側滑桿拉動後放開即跳轉</span></div>
+            </div>
+        </div>
+    </div>
+
+    <audio id="audio"></audio>
+
+    <script>
+        const audio = document.getElementById('audio');
+        const playToggle = document.getElementById('playToggle');
+        const seekSlider = document.getElementById('seekSlider');
+        const volBtns = document.getElementById('vol-btns');
+        const speedBtns = document.getElementById('speed-btns');
+        const canvas = document.getElementById('visualizer');
+        const ctx = canvas.getContext('2d');
+
+        // 配置
+        const config = {
+            vol: [0, 0.25, 0.5, 0.75, 1],
+            speed: [0.33, 0.5, 1, 1.5, 2]
+        };
+
+        function buildDiscrete(container, data, callback, suffix) {
+            data.forEach(val => {
+                const btn = document.createElement('button');
+                btn.className = 'step-btn';
+                btn.innerText = val + suffix;
+                btn.onclick = (e) => {
+                    e.stopPropagation(); // 防止干擾
+                    Array.from(container.children).forEach(b => b.classList.remove('active'));
+                    btn.classList.add('active');
+                    callback(val);
+                };
+                container.appendChild(btn);
+                if(val === 1 || (val === 0.5 && suffix === "")) btn.classList.add('active');
+            });
+        }
+
+        buildDiscrete(volBtns, config.vol, (v) => audio.volume = v, "");
+        buildDiscrete(speedBtns, config.speed, (s) => audio.playbackRate = s, "x");
+
+        // 連續控制
+        playToggle.oninput = () => {
+            if (!audio.src) return;
+            playToggle.value == "1" ? audio.play() : audio.pause();
+        };
+
+        seekSlider.onchange = () => {
+            if (!audio.src) { seekSlider.value = 0; return; }
+            audio.currentTime += parseFloat(seekSlider.value);
+            seekSlider.value = 0;
+        };
+
+        // 載入音樂
+        document.getElementById('file-input').onchange = (e) => {
+            const file = e.target.files[0];
+            if (!file) return;
+            audio.src = URL.createObjectURL(file);
+            document.getElementById('song-name').innerText = file.name;
+            document.getElementById('upload-overlay').style.opacity = '0';
+            setTimeout(() => document.getElementById('upload-overlay').style.display = 'none', 1000);
+            initAudio();
+        };
+
+        // 獨立鍵盤控制
+        window.addEventListener('keydown', (e) => {
+            if (e.repeat) return;
+            if (document.getElementById('upload-overlay').style.display !== 'none') return;
+
+            switch(e.code) {
+                case 'ArrowUp':
+                case 'ArrowDown':
+                    e.preventDefault();
+                    playToggle.value = playToggle.value === "1" ? "0" : "1";
+                    playToggle.oninput();
+                    break;
+                case 'ArrowRight':
+                case 'ArrowLeft':
+                    e.preventDefault();
+                    const dir = e.code === 'ArrowRight' ? 1 : -1;
+                    const sBtns = Array.from(speedBtns.children);
+                    let sIdx = sBtns.findIndex(b => b.classList.contains('active'));
+                    sBtns[Math.max(0, Math.min(sBtns.length-1, sIdx + dir))].click();
+                    break;
+                case 'Space':
+                    e.preventDefault();
+                    const vBtns = Array.from(volBtns.children);
+                    let vIdx = vBtns.findIndex(b => b.classList.contains('active'));
+                    vBtns[(vIdx + 1) % vBtns.length].click();
+                    break;
+            }
+        });
+
+        // 等化器
+        let audioCtx, analyser, source, dataArray;
+        function initAudio() {
+            audioCtx = new AudioContext();
+            analyser = audioCtx.createAnalyser();
+            source = audioCtx.createMediaElementSource(audio);
+            source.connect(analyser);
+            analyser.connect(audioCtx.destination);
+            dataArray = new Uint8Array(analyser.frequencyBinCount);
+            draw();
+        }
+        function draw() {
+            requestAnimationFrame(draw);
+            analyser.getByteFrequencyData(dataArray);
+            ctx.clearRect(0,0,canvas.width,canvas.height);
+            for(let i=0; i<32; i++) {
+                const h = (dataArray[i]/255) * canvas.height;
+                ctx.fillStyle = `rgba(255, 59, 48, ${0.2 + (h/canvas.height)})`;
+                ctx.fillRect(i * 10, canvas.height - h, 8, h);
+            }
+        }
+        canvas.width = 300; canvas.height = 350;
+    </script>
+</body>
+</html>
